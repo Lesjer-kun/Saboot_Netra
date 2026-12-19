@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Saboot Netra (सबूत नेत्र) — Unified CCTV/DVR Forensic Analysis & Evidence Intelligence Platform
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel%20Deployment-00e5ff?style=for-the-badge&logo=vercel&logoColor=white)](https://sih-2026-blush-seven.vercel.app/)
@@ -225,3 +226,6 @@ pytest
 
 Developed with ❤️ for the **Smart India Hackathon (SIH)**.  
 Built for truth, forensic accuracy, and judicial justice.
+=======
+# Saboot_Netra
+>>>>>>> 8dd6a7cecc2988b12b0b28c98d220fae83b8834b
