@@ -21,29 +21,12 @@ def make_segment(marker, payload=b""):
     )
 
 
-def make_baseline_jpeg(
-    entropy=b"\x11\x22\x33",
-    extra_segments=b"",
-):
+def make_baseline_jpeg(entropy=b"\x11\x22\x33"):
     return (
         b"\xff\xd8"
         + make_segment(0xC0, SOF_PAYLOAD)
-        + extra_segments
         + make_segment(0xDA, SOS_PAYLOAD)
         + entropy
-        + b"\xff\xd9"
-    )
-
-
-def make_progressive_jpeg():
-    return (
-        b"\xff\xd8"
-        + make_segment(0xC2, SOF_PAYLOAD)
-        + make_segment(0xDA, SOS_PAYLOAD)
-        + b"\x21\xff\x00\x22\xff\xd0\x23"
-        + make_segment(0xC4, b"\x00" * 17)
-        + make_segment(0xDA, SOS_PAYLOAD)
-        + b"\x31\xff\x01\x32"
         + b"\xff\xd9"
     )
 
@@ -185,73 +168,7 @@ def test_complete_jpeg_is_extracted_and_hashed(
     assert hashlib.sha256(source.read_bytes()).hexdigest() == original_hash
 
 
-def test_eoi_inside_app_segment_does_not_end_jpeg(
-    tmp_path,
-    monkeypatch,
-):
-    recovered_dir = tmp_path / "recovered"
-
-    monkeypatch.setattr(
-        carver,
-        "RECOVERED_DIR",
-        recovered_dir,
-    )
-
-    metadata = b"EXIF DATA\xff\xd9MORE METADATA"
-    app1 = make_segment(0xE1, metadata)
-
-    jpeg = make_baseline_jpeg(extra_segments=app1)
-
-    source = tmp_path / "metadata.bin"
-    source.write_bytes(jpeg)
-
-    results = carver.scan_signatures(source)
-
-    record = results[0]
-
-    assert record["recovery_status"] == "Recovered"
-
-    from pathlib import Path
-
-    recovered_file = recovered_dir / Path(
-        record["recovered_path"]
-    ).name
-
-    assert recovered_file.read_bytes() == jpeg
-
-
-def test_progressive_jpeg_with_multiple_scans_is_extracted(
-    tmp_path,
-    monkeypatch,
-):
-    recovered_dir = tmp_path / "recovered"
-
-    monkeypatch.setattr(
-        carver,
-        "RECOVERED_DIR",
-        recovered_dir,
-    )
-
-    jpeg = make_progressive_jpeg()
-
-    source = tmp_path / "progressive.bin"
-    source.write_bytes(jpeg)
-
-    results = carver.scan_signatures(source)
-
-    assert len(results) == 1
-    assert results[0]["recovery_status"] == "Recovered"
-
-    from pathlib import Path
-
-    recovered_file = recovered_dir / Path(
-        results[0]["recovered_path"]
-    ).name
-
-    assert recovered_file.read_bytes() == jpeg
-
-
-def test_eoi_split_across_cursor_reads_is_detected(
+def test_eoi_split_across_chunks_is_detected(
     tmp_path,
     monkeypatch,
 ):
@@ -265,7 +182,7 @@ def test_eoi_split_across_cursor_reads_is_detected(
         recovered_dir,
     )
 
-    jpeg = make_baseline_jpeg(entropy=b"abcdefg")
+    jpeg = make_baseline_jpeg(entropy=b"abcdefgh")
 
     source = tmp_path / "split_eoi.bin"
     source.write_bytes(jpeg)

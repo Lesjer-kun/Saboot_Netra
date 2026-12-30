@@ -72,7 +72,6 @@ def platform(tmp_path, monkeypatch):
     app.include_router(reports_routes.router, prefix="/api")
 
     app.dependency_overrides[routes.get_db] = override_db
-    app.dependency_overrides[reports_routes.get_report_db] = override_db
 
     try:
         with TestClient(app) as client:

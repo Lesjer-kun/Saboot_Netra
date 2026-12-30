@@ -1,10 +1,8 @@
 
 import hashlib
-import re
+from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
-
-from io import BytesIO
 
 from PIL import Image as PILImage
 
@@ -19,35 +17,69 @@ from reportlab.platypus import (
     Spacer,
     Table,
     TableStyle,
-    KeepTogether,
     Image as PDFImage,
 )
 
 
-def _safe_filename(value):
-    """Convert a case number into a safe filename component."""
-    cleaned = re.sub(r"[^A-Za-z0-9_-]+", "_", str(value))
-    return cleaned.strip("_") or "case"
-
-
-def _text(value, default="Not available"):
-    """Safely convert values into PDF-friendly text."""
+def _text(value):
+    """Convert a value into safe PDF text."""
     if value is None or value == "":
-        value = default
+        return "Not available"
     return escape(str(value))
 
 
-def _make_table(headers, rows, widths):
-    """Create a consistently styled PDF table."""
-    data = [[Paragraph(f"<b>{_text(h)}</b>", _make_styles()["table"]) for h in headers]]
+def _make_styles():
+    base = getSampleStyleSheet()
+
+    return {
+        "title": ParagraphStyle(
+            "ReportTitle",
+            parent=base["Title"],
+            fontSize=18,
+            alignment=TA_CENTER,
+            textColor=colors.HexColor("#172B45"),
+            spaceAfter=12,
+        ),
+        "heading": ParagraphStyle(
+            "SectionHeading",
+            parent=base["Heading2"],
+            fontSize=12,
+            textColor=colors.HexColor("#26364A"),
+            spaceBefore=12,
+            spaceAfter=7,
+        ),
+        "body": ParagraphStyle(
+            "ReportBody",
+            parent=base["BodyText"],
+            fontSize=9,
+            leading=13,
+        ),
+        "table": ParagraphStyle(
+            "TableText",
+            parent=base["BodyText"],
+            fontSize=7,
+            leading=9,
+            wordWrap="CJK",
+        ),
+    }
+
+
+def _make_table(headers, rows, widths, table_style):
+    data = [
+        [
+            Paragraph(f"<b>{_text(header)}</b>", table_style)
+            for header in headers
+        ]
+    ]
 
     for row in rows:
         data.append([
-            Paragraph(_text(value), _make_styles()["table"])
+            Paragraph(_text(value), table_style)
             for value in row
         ])
 
     table = Table(data, colWidths=widths, repeatRows=1)
+
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#26364A")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
@@ -60,97 +92,46 @@ def _make_table(headers, rows, widths):
         ("TOPPADDING", (0, 0), (-1, -1), 6),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
+
     return table
 
 
-def _make_styles():
-    styles = getSampleStyleSheet()
-
-    return {
-        "title": ParagraphStyle(
-            "ReportTitle",
-            parent=styles["Title"],
-            fontSize=18,
-            leading=23,
-            alignment=TA_CENTER,
-            textColor=colors.HexColor("#172B45"),
-            spaceAfter=12,
-        ),
-        "heading": ParagraphStyle(
-            "SectionHeading",
-            parent=styles["Heading2"],
-            fontSize=12,
-            leading=16,
-            textColor=colors.HexColor("#26364A"),
-            spaceBefore=12,
-            spaceAfter=7,
-        ),
-        "body": ParagraphStyle(
-            "ReportBody",
-            parent=styles["BodyText"],
-            fontSize=9,
-            leading=13,
-            spaceAfter=5,
-        ),
-        "table": ParagraphStyle(
-            "TableText",
-            parent=styles["BodyText"],
-            fontSize=7,
-            leading=9,
-            wordWrap="CJK",
-        ),
-    }
-
 def _make_recovered_thumbnail(image_path):
-    """
-    Create a small PDF thumbnail from a recovered JPEG.
-
-    Missing or invalid images must never prevent report generation.
-    """
+    """Create an optional JPEG thumbnail for the report."""
     if image_path is None:
         return None
 
     try:
         with PILImage.open(image_path) as source:
-            source.load()
-
             thumbnail = source.convert("RGB")
             thumbnail.thumbnail(
                 (640, 360),
                 PILImage.Resampling.LANCZOS,
             )
 
-            width_px, height_px = thumbnail.size
+            width, height = thumbnail.size
 
             buffer = BytesIO()
-            thumbnail.save(
-                buffer,
-                format="JPEG",
-                quality=85,
-            )
+            thumbnail.save(buffer, format="JPEG", quality=85)
             buffer.seek(0)
 
     except (OSError, ValueError):
         return None
 
-    max_width = 65 * mm
-    max_height = 45 * mm
-
     scale = min(
-        max_width / width_px,
-        max_height / height_px,
+        (65 * mm) / width,
+        (45 * mm) / height,
     )
 
-    pdf_image = PDFImage(
+    image = PDFImage(
         buffer,
-        width=width_px * scale,
-        height=height_px * scale,
+        width=width * scale,
+        height=height * scale,
     )
 
-    # Keep the in-memory image available until ReportLab builds the PDF.
-    pdf_image._saboot_buffer = buffer
+    image._saboot_buffer = buffer
 
-    return pdf_image
+    return image
 
 
 def build_case_report(
@@ -160,13 +141,10 @@ def build_case_report(
     output_path,
     recovered_jpeg_path=None,
 ):
-    """
-    Generate a case PDF using supplied data.
+    """Generate a Section 65B case report and return its SHA-256."""
 
-    Returns:
-        tuple: (PDF path, SHA-256 hex digest)
-    """
     case_number = case_data.get("case_number", "UNKNOWN")
+
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -193,21 +171,20 @@ def build_case_report(
             styles["body"],
         ))
 
+    # Evidence register: exactly the six fields required by Part 8.
     story.append(Paragraph("Evidence Register", styles["heading"]))
 
-    evidence_rows = []
-
-    for item in evidence_items:
-        evidence_rows.append([
+    evidence_rows = [
+        [
             item.get("filename"),
             item.get("size_bytes"),
             item.get("vendor"),
             item.get("hash_sha256"),
             item.get("hash_md5"),
             "Yes" if item.get("is_read_only") else "No",
-            item.get("integrity_status", "UNAVAILABLE"),
-            item.get("first_mutated_offset") or "N/A",
-        ])
+        ]
+        for item in evidence_items
+    ]
 
     story.append(_make_table(
         [
@@ -217,23 +194,12 @@ def build_case_report(
             "SHA-256",
             "MD5",
             "Read-only",
-            "Integrity",
-            "First Difference",
         ],
         evidence_rows,
-        [
-            29 * mm,
-            14 * mm,
-            17 * mm,
-            35 * mm,
-            24 * mm,
-            14 * mm,
-            27 * mm,
-            20 * mm,
-        ],
+        [31 * mm, 17 * mm, 21 * mm, 44 * mm, 43 * mm, 24 * mm],
+        styles["table"],
     ))
 
-    # Include a recovered JPEG thumbnail only when a valid image exists.
     thumbnail = _make_recovered_thumbnail(recovered_jpeg_path)
 
     if thumbnail is not None:
@@ -246,20 +212,22 @@ def build_case_report(
 
     story.append(Paragraph("Chain of Custody", styles["heading"]))
 
-    custody_rows = []
-    for block in custody_blocks:
-        custody_rows.append([
+    custody_rows = [
+        [
             block.get("block_index"),
             block.get("action"),
             block.get("actor"),
             block.get("timestamp"),
             block.get("current_hash"),
-        ])
+        ]
+        for block in custody_blocks
+    ]
 
     story.append(_make_table(
         ["Block", "Action", "Actor", "Timestamp", "Current Hash"],
         custody_rows,
-        [12 * mm, 27 * mm, 23 * mm, 39 * mm, 66 * mm],
+        [12 * mm, 27 * mm, 23 * mm, 42 * mm, 76 * mm],
+        styles["table"],
     ))
 
     story.append(Paragraph(
@@ -267,33 +235,38 @@ def build_case_report(
         styles["heading"],
     ))
 
+    examiner = case_data.get("examiner_name") or case_data.get("investigator")
+
     certificate = (
         "This report contains electronic records and forensic information "
-        "processed by the Saboot Netra platform. The evidence entries include "
-        "the available integrity hashes and read-only status recorded by the "
-        "system. The chain-of-custody section records the custody events "
-        "provided to the report generator. This project template is intended "
-        "for examination and documentation purposes; it must be reviewed and "
-        "completed by the responsible examiner before any formal use."
+        "processed by the Saboot Netra platform. The evidence register "
+        "contains the recorded file hashes and read-only status. The custody "
+        "table contains the recorded chain-of-custody entries. The responsible "
+        "examiner must review and complete this certificate before formal use."
     )
+
     story.append(Paragraph(certificate, styles["body"]))
+    story.append(Paragraph(
+        f"<b>Examiner:</b> {_text(examiner)}",
+        styles["body"],
+    ))
 
-    story.append(Spacer(1, 15 * mm))
-
-    signature = [
-        ["Examiner Name:", _text(case_data.get("examiner_name"))],
-        ["Signature:", "________________________________"],
-        ["Date:", _text(case_data.get("report_date"))],
+    signature_rows = [
+        ["Signature", "________________________________"],
+        ["Date", _text(case_data.get("report_date"))],
     ]
 
-    story.append(KeepTogether([
-        Paragraph("Examiner Declaration", styles["heading"]),
-        _make_table(
-            ["Field", "Details"],
-            signature,
-            [45 * mm, 115 * mm],
-        ),
-    ]))
+    story.append(Paragraph(
+        "Examiner Declaration",
+        styles["heading"],
+    ))
+
+    story.append(_make_table(
+        ["Field", "Details"],
+        signature_rows,
+        [45 * mm, 135 * mm],
+        styles["table"],
+    ))
 
     document = SimpleDocTemplate(
         str(output_path),
@@ -308,7 +281,6 @@ def build_case_report(
 
     document.build(story)
 
-    # Hash the completed PDF, not the source data.
     digest = hashlib.sha256(output_path.read_bytes()).hexdigest()
 
     return str(output_path), digest

@@ -4,8 +4,9 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
-from backend.app.recovery import carver
 
+from backend.app.database.session import get_db
+from backend.app.recovery import carver
 from backend.app.reports import report_service
 
 
@@ -16,98 +17,52 @@ RECOVERED_JPEG_PATTERN = re.compile(
 )
 
 
-def get_report_db():
-    """
-    Load the application's database dependency when the endpoint is used.
+def get_recovered_jpeg(name):
+    """Return a valid recovered JPEG path, if one was requested."""
 
-    The delayed import allows this module to be tested independently
-    before Parts 1 and 2 are integrated into the local branch.
-    """
-    try:
-        from backend.app.database.session import get_db
-    except ImportError as exc:
-        raise RuntimeError(
-            "Report downloads require the integrated database module."
-        ) from exc
+    if name is None:
+        return None
 
-    yield from get_db()
+    if not RECOVERED_JPEG_PATTERN.fullmatch(name):
+        raise HTTPException(status_code=404, detail="Recovered image not found.")
+
+    root = carver.RECOVERED_DIR.resolve()
+    image_path = (root / name).resolve()
+
+    if image_path.parent != root or not image_path.is_file():
+        raise HTTPException(status_code=404, detail="Recovered image not found.")
+
+    return image_path
 
 
 @router.post(
     "/cases/{case_id}/report",
     response_class=FileResponse,
-    summary="Generate and download a forensic case report",
 )
 def download_case_report(
     case_id: int,
     recovered_jpeg: str | None = None,
-    db=Depends(get_report_db),
+    db=Depends(get_db),
 ):
-    """
-    Generate a Section 65B PDF and optionally include a selected
-    recovered JPEG thumbnail.
-    """
+    """Generate and download a Section 65B PDF report."""
 
-    recovered_jpeg_path = None
-
-    if recovered_jpeg is not None:
-        if not RECOVERED_JPEG_PATTERN.fullmatch(recovered_jpeg):
-            raise HTTPException(
-                status_code=404,
-                detail="Recovered image not found.",
-            )
-
-        recovered_root = carver.RECOVERED_DIR.resolve()
-        candidate = (recovered_root / recovered_jpeg).resolve()
-
-        if candidate.parent != recovered_root or not candidate.is_file():
-            raise HTTPException(
-                status_code=404,
-                detail="Recovered image not found.",
-            )
-
-        recovered_jpeg_path = candidate
+    image_path = get_recovered_jpeg(recovered_jpeg)
 
     try:
-        if recovered_jpeg_path is None:
+        if image_path is None:
             pdf_path, pdf_sha256 = report_service.generate_case_report(
-                db=db,
-                case_id=case_id,
+                db, case_id
             )
         else:
             pdf_path, pdf_sha256 = report_service.generate_case_report(
-                db=db,
-                case_id=case_id,
-                recovered_jpeg_path=recovered_jpeg_path,
+                db, case_id, image_path
             )
-
     except LookupError as exc:
-        raise HTTPException(
-            status_code=404,
-            detail=str(exc),
-        ) from exc
-
-    report_file = Path(pdf_path)
-
-    if not report_file.is_file():
-        raise HTTPException(
-            status_code=500,
-            detail="The generated report file could not be found.",
-        )
-
-    if not isinstance(pdf_sha256, str) or not re.fullmatch(
-        r"[0-9a-fA-F]{64}", pdf_sha256
-    ):
-        raise HTTPException(
-            status_code=500,
-            detail="The generated report has an invalid SHA-256 digest.",
-        )
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     return FileResponse(
-        path=report_file,
+        path=pdf_path,
         media_type="application/pdf",
-        filename=report_file.name,
-        headers={
-            "X-Report-SHA256": pdf_sha256.lower(),
-        },
+        filename=Path(pdf_path).name,
+        headers={"X-Report-SHA256": pdf_sha256},
     )
