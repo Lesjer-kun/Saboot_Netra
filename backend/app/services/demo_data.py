@@ -1,5 +1,6 @@
 from sqlalchemy import select
 
+from backend.app.custody.ledger import append_block
 from backend.app.database.session import SessionLocal
 from backend.app.models.forensic_models import Camera, Case
 
@@ -30,3 +31,4 @@ def seed_demo_data():
         )
         db.add(case)
         db.commit()  # one commit: the case and cameras are saved together or not at all
+        append_block(db, case.case_id, "SYSTEM", "CASE_CREATED", case.case_number)
