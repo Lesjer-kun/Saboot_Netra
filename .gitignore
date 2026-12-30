@@ -1,13 +1,43 @@
-# Local Python environment and caches
-.venv/
+﻿# Python
 __pycache__/
+*.py[cod]
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# Local settings
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Environment variables and secrets
 .env
+.env.*
+!.env.example
 
-# Runtime data: never commit evidence, reports or the database
+# Generated forensic files and runtime data
 storage/
+
+# SQLite databases and runtime files
 *.db
-*.db-wal
 *.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Node.js
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.partial
+
+# Operating system
+.DS_Store
+Thumbs.db

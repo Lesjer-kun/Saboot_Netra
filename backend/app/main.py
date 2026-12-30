@@ -3,6 +3,11 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
+from backend.app.api.recovery_routes import router as recovery_router
+from backend.app.api.timeline_routes import router as timeline_router
+from backend.app.api.reports_routes import router as reports_router
 
 from backend.app.api.routes import router
 from backend.app.core.config import settings
@@ -43,3 +48,16 @@ app.add_middleware(
 )
 
 app.include_router(router, prefix=settings.api_prefix)
+app.include_router(recovery_router, prefix=settings.api_prefix)
+app.include_router(timeline_router, prefix=settings.api_prefix)
+app.include_router(reports_router, prefix=settings.api_prefix)
+
+# Serve the production React frontend when its build is available.
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+if FRONTEND_DIST.is_dir():
+    app.mount(
+        "/",
+        StaticFiles(directory=FRONTEND_DIST, html=True),
+        name="frontend",
+    )

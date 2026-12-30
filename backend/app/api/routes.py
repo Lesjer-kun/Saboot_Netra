@@ -19,9 +19,15 @@ from backend.app.hashing.integrity import (
     simulate_tamper,
     verify_file_integrity,
 )
-from backend.app.models.forensic_models import Case, Evidence
+from backend.app.models.forensic_models import Camera, Case, Evidence
 from backend.app.parsers.device_identifier import ADAPTERS, HEADER_SIZE, identify_vendor
-from backend.app.schemas.forensic_schemas import CaseCreate, CaseOut, EvidenceOut
+from backend.app.schemas.forensic_schemas import (
+    CameraOut,
+    CaseCreate,
+    CaseOut,
+    EvidenceOut,
+    OffsetUpdate,
+)
 
 router = APIRouter()
 
@@ -121,6 +127,46 @@ def get_case(case: Case = Depends(require_case)):
 @router.get("/adapters")
 def list_adapters():
     return ADAPTERS
+
+
+@router.patch("/cameras/{camera_id}/offset", response_model=CameraOut)
+def update_camera_offset(
+    update: OffsetUpdate,
+    camera_id: int = UrlPath(gt=0, le=MAX_ID),
+    db: Session = Depends(get_db),
+):
+    camera = db.get(Camera, camera_id)
+
+    if camera is None:
+        raise HTTPException(status_code=404, detail="Camera not found")
+
+    old_offset = camera.clock_offset_seconds
+    new_offset = update.clock_offset_seconds
+
+    # Avoid unnecessary custody records when nothing changes.
+    if old_offset == new_offset:
+        return camera
+
+    camera.clock_offset_seconds = new_offset
+
+    payload = (
+        f"camera_id={camera.camera_id} "
+        f"camera_name={camera.name} "
+        f"old_offset_seconds={old_offset} "
+        f"new_offset_seconds={new_offset}"
+    )
+
+    # This commits both the camera update and custody record.
+    append_block(
+        db,
+        camera.case_id,
+        "SYSTEM",
+        "CLOCK_OFFSET_SET",
+        payload,
+    )
+
+    db.refresh(camera)
+    return camera
 
 
 # ---------------------------------------------------------------------------
