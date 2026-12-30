@@ -1,9 +1,12 @@
 import os
+import shutil
+import stat
 import threading
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi import Path as UrlPath
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
@@ -17,11 +20,17 @@ from backend.app.hashing.integrity import (
     verify_file_integrity,
 )
 from backend.app.models.forensic_models import Case, Evidence
+from backend.app.parsers.device_identifier import ADAPTERS, HEADER_SIZE, identify_vendor
+from backend.app.schemas.forensic_schemas import CaseCreate, CaseOut, EvidenceOut
 
 router = APIRouter()
 
 # The largest number SQLite can hold. A bigger ID in the URL would crash the query.
 MAX_ID = 2**63 - 1
+
+MAX_NAME_BYTES = 150
+# Windows treats these as hardware devices, not files.
+DEVICE_NAMES = {"CON", "PRN", "AUX", "NUL"} | {f"{port}{n}" for port in ("COM", "LPT") for n in range(1, 10)}
 
 # Verify, tamper and restore take turns, so none of them reads a half-written copy.
 # The database is queried only after the lock is taken: a request that is still
@@ -82,6 +91,114 @@ def metrics():
         "f1": 91.0,
         "hashMatch": 100.0,
     }
+
+
+# ---------------------------------------------------------------------------
+# Part 3: cases and vendor adapters
+# ---------------------------------------------------------------------------
+
+
+@router.get("/cases", response_model=list[CaseOut])
+def list_cases(db: Session = Depends(get_db)):
+    return db.scalars(select(Case).order_by(Case.created_at.desc(), Case.case_id.desc())).all()
+
+
+@router.post("/cases", response_model=CaseOut, status_code=201)
+def create_case(new_case: CaseCreate, db: Session = Depends(get_db)):
+    # The model fills in status="ACTIVE" and the UTC created_at.
+    case = Case(**new_case.model_dump())
+    db.add(case)
+    db.commit()
+    append_block(db, case.case_id, "SYSTEM", "CASE_CREATED", case.case_number)
+    return case
+
+
+@router.get("/cases/{case_id}", response_model=CaseOut)
+def get_case(case: Case = Depends(require_case)):
+    return case
+
+
+@router.get("/adapters")
+def list_adapters():
+    return ADAPTERS
+
+
+# ---------------------------------------------------------------------------
+# Part 4: write-blocked evidence ingestion
+# ---------------------------------------------------------------------------
+
+
+def require_upload(file: UploadFile) -> str:
+    """Return a safe file name for the upload, or stop with 400."""
+    # Keep only the last part, so a name like "../../x" cannot leave the case folder.
+    name = Path(file.filename or "").name
+    if name in ("", "..") or any(char in '<>:"\\|?*' or ord(char) < 32 for char in name):
+        raise HTTPException(status_code=400, detail="Invalid file name")
+    # The limit leaves room for the storage folders inside the Windows path length.
+    if len(name.encode("utf-8")) > MAX_NAME_BYTES:
+        raise HTTPException(status_code=400, detail="File name is too long")
+    if name.split(".")[0].strip().upper() in DEVICE_NAMES:
+        raise HTTPException(status_code=400, detail="File name is reserved by Windows")
+    if not file.file.read(1):
+        raise HTTPException(status_code=400, detail="Uploaded file is empty")
+    file.file.seek(0)
+    return name
+
+
+def evidence_path(folder: str, case_id: int, name: str) -> Path:
+    path = Path(settings.storage_dir, "evidence", folder, str(case_id), name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def save_original(file: UploadFile, path: Path):
+    """Stream the upload to disk, then lock it read-only (the "write-block")."""
+    try:
+        # "xb" refuses to open an existing file, so stored evidence is never overwritten.
+        with open(path, "xb") as target:
+            shutil.copyfileobj(file.file, target)
+    except FileExistsError:
+        raise HTTPException(status_code=400, detail="This case already has a file with that name")
+    os.chmod(path, stat.S_IREAD)
+
+
+@router.post("/cases/{case_id}/evidence", response_model=EvidenceOut)
+def ingest_evidence(
+    file: UploadFile = File(),
+    evidence_type: str = Form(),
+    case: Case = Depends(require_case),
+    db: Session = Depends(get_db),
+):
+    name = require_upload(file)
+    original = evidence_path("original", case.case_id, name)
+    save_original(file, original)
+    copy = evidence_path("forensic_copies", case.case_id, name)
+    shutil.copyfile(original, copy)  # copies bytes only, so the working copy stays writable
+
+    with open(original, "rb") as stored:
+        vendor = identify_vendor(stored.read(HEADER_SIZE))["vendor"]
+    sha256, md5 = compute_hashes(original)
+    evidence = Evidence(
+        case_id=case.case_id, filename=name, evidence_type=evidence_type, size_bytes=original.stat().st_size,
+        vendor=vendor, hash_sha256=sha256, hash_md5=md5, is_read_only=True,
+        original_path=original.as_posix(), forensic_copy_path=copy.as_posix(),
+    )
+    db.add(evidence)
+    db.commit()
+    append_block(db, case.case_id, "SYSTEM", "EVIDENCE_INGESTED", f"{name} sha256={sha256}")
+    append_block(db, case.case_id, "SYSTEM", "HASH_BASELINE", f"sha256={sha256} md5={md5}")
+    return evidence
+
+
+@router.get("/cases/{case_id}/evidence", response_model=list[EvidenceOut])
+def list_evidence(case: Case = Depends(require_case), db: Session = Depends(get_db)):
+    query = select(Evidence).where(Evidence.case_id == case.case_id).order_by(Evidence.evidence_id)
+    return db.scalars(query).all()
+
+
+# ---------------------------------------------------------------------------
+# Parts 5 and 6: ledger and integrity
+# ---------------------------------------------------------------------------
 
 
 @router.get("/cases/{case_id}/ledger")

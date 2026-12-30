@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Clock, Camera } from "lucide-react";
 import Panel from "../components/Panel.jsx";
 import Badge, { toneFor } from "../components/Badge.jsx";
+import ErrorAlert from "../components/ErrorAlert.jsx";
 import { api } from "../services/api.js";
 import { addSeconds, formatDateTime, formatOffset } from "../utils/format.js";
 
@@ -15,15 +16,18 @@ export default function TimelineView({ caseId }) {
   const [events, setEvents] = useState([]);
   const [normalized, setNormalized] = useState(true);
   const [selected, setSelected] = useState(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    api.getTimeline(caseId).then(({ cameras, events }) => { setCameras(cameras); setEvents(events); });
+    api.getTimeline(caseId)
+      .then(({ cameras, events }) => { setCameras(cameras); setEvents(events); })
+      .catch((err) => setError(err.message));
   }, [caseId]);
 
   async function setOffset(cameraId, value) {
     const seconds = Number(value) || 0;
     setCameras((list) => list.map((c) => (c.camera_id === cameraId ? { ...c, clock_offset_seconds: seconds } : c)));
-    await api.updateCameraOffset(cameraId, seconds);
+    await api.updateCameraOffset(cameraId, seconds).catch((err) => setError(err.message));
   }
 
   // Compute the displayed time for each event (original or normalized).
@@ -42,8 +46,12 @@ export default function TimelineView({ caseId }) {
   const span = Math.max(max - min, 60_000);
   const pct = (iso) => `${((new Date(iso).getTime() - min) / span) * 90 + 5}%`;
 
+  // Nothing to draw if the timeline could not be loaded.
+  if (error && !cameras.length) return <ErrorAlert message={error} />;
+
   return (
     <>
+      <ErrorAlert message={error} />
       <div className="grid grid-2">
         <Panel title="Camera clock offsets" icon={Camera}>
           <table className="table">

@@ -3,6 +3,7 @@ import { Video, Eye } from "lucide-react";
 import Panel from "../components/Panel.jsx";
 import FileDropZone from "../components/FileDropZone.jsx";
 import Badge, { toneFor } from "../components/Badge.jsx";
+import ErrorAlert from "../components/ErrorAlert.jsx";
 import { api } from "../services/api.js";
 import { formatClock, formatDateTime, addSeconds } from "../utils/format.js";
 
@@ -24,13 +25,18 @@ export default function VideoPlayerView({ caseId }) {
   const [detections, setDetections] = useState([]);
   const [time, setTime] = useState(0);
   const [offset, setOffset] = useState(330);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    api.getEvidence(caseId).then((list) => { setEvidence(list); setEvidenceId(list[0]?.evidence_id ?? null); });
+    api.getEvidence(caseId)
+      .then((list) => { setEvidence(list); setEvidenceId(list[0]?.evidence_id ?? null); })
+      .catch((err) => setError(err.message));
   }, [caseId]);
 
   useEffect(() => {
-    if (evidenceId != null) api.getDetections(evidenceId).then(setDetections);
+    if (evidenceId == null) return;
+    setError("");
+    api.getDetections(evidenceId).then(setDetections).catch((err) => { setDetections([]); setError(err.message); });
   }, [evidenceId]);
 
   function loadFile(file) {
@@ -100,6 +106,7 @@ export default function VideoPlayerView({ caseId }) {
             {evidence.map((e) => <option key={e.evidence_id} value={e.evidence_id}>#{e.evidence_id} · {e.filename}</option>)}
           </select>
         </label>
+        <ErrorAlert message={error} />
         <table className="table">
           <thead><tr><th>Time</th><th>Label</th><th>Conf.</th></tr></thead>
           <tbody>

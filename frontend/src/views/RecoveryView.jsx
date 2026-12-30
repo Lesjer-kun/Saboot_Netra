@@ -4,6 +4,7 @@ import Panel from "../components/Panel.jsx";
 import FileDropZone from "../components/FileDropZone.jsx";
 import HashDisplay from "../components/HashDisplay.jsx";
 import Badge, { toneFor } from "../components/Badge.jsx";
+import ErrorAlert from "../components/ErrorAlert.jsx";
 import { api } from "../services/api.js";
 import { sha256Hex } from "../utils/crypto.js";
 import { scanBuffer, findJpegEnd } from "../utils/signatures.js";
@@ -25,6 +26,7 @@ export default function RecoveryView() {
   const [frameIdx, setFrameIdx] = useState(0);
   const [backendFragments, setBackendFragments] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const canvasRef = useRef(null);
 
   async function load(f) {
@@ -54,8 +56,14 @@ export default function RecoveryView() {
     setFrames(jpegs);
     setFrameIdx(0);
 
-    const res = await api.carve(f);
-    setBackendFragments(res.fragments ?? []);
+    setError("");
+    setBackendFragments([]);
+    try {
+      const res = await api.carve(f);
+      setBackendFragments(res.fragments ?? []);
+    } catch (err) {
+      setError(`Backend carver: ${err.message} The results below come from the in-browser scan only.`);
+    }
     setBusy(false);
   }
 
@@ -103,6 +111,8 @@ export default function RecoveryView() {
           </div>
         )}
       </Panel>
+
+      <ErrorAlert message={error} />
 
       {file && (
         <div className="grid grid-2">

@@ -4,6 +4,7 @@ import Panel from "../components/Panel.jsx";
 import FileDropZone from "../components/FileDropZone.jsx";
 import HashDisplay from "../components/HashDisplay.jsx";
 import Badge from "../components/Badge.jsx";
+import ErrorAlert from "../components/ErrorAlert.jsx";
 import { api } from "../services/api.js";
 import { sha256File } from "../utils/crypto.js";
 import { formatBytes, formatDateTime } from "../utils/format.js";
@@ -21,11 +22,14 @@ export default function EvidenceView({ caseId }) {
   const [busy, setBusy] = useState(false);
   const [rtspUrl, setRtspUrl] = useState("rtsp://192.168.1.64:554/Streaming/Channels/101");
   const [rtspStatus, setRtspStatus] = useState(null);
+  const [error, setError] = useState("");
+  const [rtspError, setRtspError] = useState("");
 
-  useEffect(() => { api.getEvidence(caseId).then(setEvidence); }, [caseId]);
+  useEffect(() => { api.getEvidence(caseId).then(setEvidence).catch((err) => setError(err.message)); }, [caseId]);
 
   async function choose(file) {
     setBusy(true);
+    setError("");
     const sha256 = await sha256File(file);
     setPending({ file, sha256 });
     setBusy(false);
@@ -34,14 +38,25 @@ export default function EvidenceView({ caseId }) {
   async function ingest() {
     if (!pending) return;
     setBusy(true);
-    const record = await api.uploadEvidence(caseId, pending.file, { evidence_type: evidenceType, client_sha256: pending.sha256 });
-    setEvidence((list) => [record, ...list]);
-    setPending(null);
+    setError("");
+    try {
+      const record = await api.uploadEvidence(caseId, pending.file, { evidence_type: evidenceType, client_sha256: pending.sha256 });
+      setEvidence((list) => [record, ...list]);
+      setPending(null);
+    } catch (err) {
+      setError(`Not ingested: ${err.message}`);
+    }
     setBusy(false);
   }
 
   async function startRtsp() {
-    setRtspStatus(await api.ingestRtsp(caseId, rtspUrl));
+    setRtspStatus(null);
+    setRtspError("");
+    try {
+      setRtspStatus(await api.ingestRtsp(caseId, rtspUrl));
+    } catch (err) {
+      setRtspError(err.message);
+    }
   }
 
   return (
@@ -50,6 +65,7 @@ export default function EvidenceView({ caseId }) {
         <Panel title="Ingest evidence file" icon={Upload}>
           <FileDropZone onFile={choose} label="Drop video, image or disk dump" hint="SHA-256 is computed locally before upload so you can compare it with the backend baseline." />
           {busy && !pending && <div className="muted small" style={{ marginTop: 10 }}>Hashing…</div>}
+          <ErrorAlert message={error} />
           {pending && (
             <div className="stack" style={{ marginTop: 14 }}>
               <div className="row">
@@ -77,7 +93,8 @@ export default function EvidenceView({ caseId }) {
               <input className="input mono" value={rtspUrl} onChange={(e) => setRtspUrl(e.target.value)} />
             </label>
             <button className="btn" onClick={startRtsp}>Start intake</button>
-            {rtspStatus && <div className="alert alert-info"><span>Intake {rtspStatus.status} for <span className="mono">{rtspStatus.url}</span></span></div>}
+            <ErrorAlert message={rtspError} />
+            {rtspStatus &&<div className="alert alert-info"><span>Intake {rtspStatus.status} for <span className="mono">{rtspStatus.url}</span></span></div>}
           </div>
         </Panel>
       </div>

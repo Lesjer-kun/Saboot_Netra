@@ -3,6 +3,7 @@ import { HardDrive, Fingerprint } from "lucide-react";
 import Panel from "../components/Panel.jsx";
 import FileDropZone from "../components/FileDropZone.jsx";
 import Badge from "../components/Badge.jsx";
+import ErrorAlert from "../components/ErrorAlert.jsx";
 import { api } from "../services/api.js";
 import { hexDump, identifyVendor } from "../utils/signatures.js";
 
@@ -17,7 +18,9 @@ export default function AdaptersView() {
   const [result, setResult] = useState(null);
   const [fileName, setFileName] = useState("");
 
-  useEffect(() => { api.getAdapters().then(setAdapters); }, []);
+  const [error, setError] = useState("");
+
+  useEffect(() => { api.getAdapters().then(setAdapters).catch((err) => setError(err.message)); }, []);
 
   async function inspect(file) {
     const bytes = new Uint8Array(await file.slice(0, 256).arrayBuffer());
@@ -28,6 +31,7 @@ export default function AdaptersView() {
 
   return (
     <>
+      <ErrorAlert message={error} />
       <Panel title="Registered vendor adapters" icon={HardDrive}>
         <table className="table">
           <thead><tr><th>Vendor</th><th>Filesystem</th><th>Magic bytes</th><th>Codecs</th><th>Notes</th></tr></thead>

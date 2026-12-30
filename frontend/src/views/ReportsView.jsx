@@ -16,14 +16,19 @@ export default function ReportsView({ caseId, activeCase }) {
   const [status, setStatus] = useState(null);
   const [pdfHash, setPdfHash] = useState("");
 
-  useEffect(() => { api.getEvidence(caseId).then(setEvidence); }, [caseId]);
+  useEffect(() => { api.getEvidence(caseId).then(setEvidence).catch((err) => setStatus(err.message)); }, [caseId]);
 
   const caseNo = activeCase?.case_number ?? "case";
 
   async function makePdf() {
     setStatus("Generating PDF on backend…");
-    const blob = await api.generateReport(caseId);
-    if (!blob) { setStatus("PDF generation requires the FastAPI backend (ReportLab). Start it and retry."); return; }
+    let blob;
+    try {
+      blob = await api.generateReport(caseId);
+    } catch (err) {
+      setStatus(`PDF not generated: ${err.message}`);
+      return;
+    }
     setPdfHash(await sha256Hex(await blob.arrayBuffer()));  // document self-seal, verified client-side
     downloadBlob(blob, `${caseNo}_Section65B.pdf`);
     setStatus("PDF downloaded.");

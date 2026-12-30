@@ -1,7 +1,8 @@
 /**
  * Single place that talks to the FastAPI backend with the native fetch API.
- * Every call is wrapped in withFallback() so the UI still works (with demo
- * data) when the backend is down — perfect for presentations.
+ * Calls are wrapped in withFallback() so the UI still works (with demo data)
+ * when the backend is down. When the backend is up, errors are passed to the
+ * view, so a rejected request is never shown as a success.
  *
  * Endpoint names follow the modules in TECHNOLOGY_STACK.md. Adjust the paths
  * here if your backend routes differ; the views never build URLs themselves.
@@ -21,17 +22,25 @@ async function request(path, { method = "GET", body, headers = {}, timeoutMs = 2
       headers: isJson ? { "Content-Type": "application/json", ...headers } : headers,
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status} on ${path}`);
+    if (!res.ok) throw new Error(await errorMessage(res, path));
     return raw ? res : await res.json();
   } finally {
     clearTimeout(timer);
   }
 }
 
+async function errorMessage(res, path) {
+  const detail = (await res.json().catch(() => null))?.detail;
+  // FastAPI answers "Not Found" for a route that does not exist.
+  if (res.status === 404 && detail === "Not Found") return "This feature is not available in the backend yet.";
+  return typeof detail === "string" ? detail : `HTTP ${res.status} on ${path}`;
+}
+
 async function withFallback(call, fallback) {
   try {
     return await call();
   } catch (err) {
+    if (await api.health()) throw err;
     console.warn("[api] backend unavailable, using demo data:", err.message);
     return typeof fallback === "function" ? fallback() : fallback;
   }
@@ -97,15 +106,10 @@ export const api = {
   verifyLedger: (caseId) =>
     withFallback(() => request(`/cases/${caseId}/ledger/verify`, { method: "POST" }), null),
 
-  /** Returns a PDF Blob, or null when the backend is unavailable (PDFs need ReportLab). */
+  /** Returns a PDF Blob. There is no demo PDF, so errors always reach the view. */
   async generateReport(caseId) {
-    try {
-      const res = await request(`/cases/${caseId}/report`, { method: "POST", raw: true, timeoutMs: 60000 });
-      return await res.blob();
-    } catch (err) {
-      console.warn("[api] report generation needs the backend:", err.message);
-      return null;
-    }
+    const res = await request(`/cases/${caseId}/report`, { method: "POST", raw: true, timeoutMs: 60000 });
+    return res.blob();
   },
 
   universalDiagnose: (file) =>
