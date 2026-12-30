@@ -5,6 +5,9 @@ from pathlib import Path
 
 from backend.app.reports.pdf_generator import build_case_report
 
+from backend.app.custody.ledger import append_block
+from backend.app.hashing.integrity import verify_file_integrity
+
 
 def _safe_case_number(case_number):
     """Convert a case number into a safe filename component."""
@@ -22,6 +25,7 @@ def generate_case_report_from_data(
     evidence_items,
     custody_blocks,
     storage_root="storage/reports",
+    recovered_jpeg_path=None,
 ):
     """
     Generate and store a Section 65B PDF from prepared data.
@@ -51,6 +55,7 @@ def generate_case_report_from_data(
         evidence_items=evidence_items,
         custody_blocks=custody_blocks,
         output_path=output_path,
+        recovered_jpeg_path=recovered_jpeg_path,
     )
 
 
@@ -73,20 +78,16 @@ def _load_integration_dependencies():
     return Case, settings
 
 
-def generate_case_report(db, case_id):
+def generate_case_report(
+    db,
+    case_id,
+    recovered_jpeg_path=None,
+):
     """
-    Generate a Section 65B report using the actual database records.
+    Generate a Section 65B report using actual database records.
 
-    Args:
-        db: An open SQLAlchemy database session.
-        case_id: Primary key of the requested case.
-
-    Returns:
-        tuple: (PDF path, SHA-256 hex digest)
-
-    Note:
-        REPORT_EXPORTED ledger insertion is intentionally deferred
-        until the actual Part 6 ledger service is integrated.
+    Verifies evidence integrity before generating the PDF.
+    Records successful report exports in the custody ledger.
     """
     Case, settings = _load_integration_dependencies()
 
@@ -95,7 +96,6 @@ def generate_case_report(db, case_id):
     if case is None:
         raise LookupError(f"Case {case_id} was not found.")
 
-    # Sort records to keep report output consistent.
     evidence_records = sorted(
         list(case.evidence or []),
         key=lambda item: item.evidence_id,
@@ -118,17 +118,37 @@ def generate_case_report(db, case_id):
         "examiner_name": case.investigator_name,
     }
 
-    evidence_items = [
-        {
+    evidence_items = []
+
+    for item in evidence_records:
+        try:
+            integrity = verify_file_integrity(item)
+
+            if integrity["is_valid"]:
+                integrity_status = "VERIFIED"
+            elif integrity["tamper_detected"]:
+                integrity_status = "TAMPER DETECTED"
+            else:
+                integrity_status = "UNAVAILABLE"
+
+        except OSError:
+            # Missing or unreadable files cannot be verified.
+            integrity = {}
+            integrity_status = "UNAVAILABLE"
+
+        evidence_items.append({
             "filename": item.filename,
             "size_bytes": item.size_bytes,
             "vendor": item.vendor,
             "hash_sha256": item.hash_sha256,
             "hash_md5": item.hash_md5,
             "is_read_only": item.is_read_only,
-        }
-        for item in evidence_records
-    ]
+            "integrity_status": integrity_status,
+            "first_mutated_offset": integrity.get(
+                "first_mutated_offset"
+            ),
+            "integrity_checked_at": integrity.get("checked_at"),
+        })
 
     custody_blocks = [
         {
@@ -143,9 +163,21 @@ def generate_case_report(db, case_id):
 
     reports_dir = Path(settings.storage_dir) / "reports"
 
-    return generate_case_report_from_data(
+    pdf_path, pdf_sha256 = generate_case_report_from_data(
         case_data=case_data,
         evidence_items=evidence_items,
         custody_blocks=custody_blocks,
         storage_root=reports_dir,
+        recovered_jpeg_path=recovered_jpeg_path,
     )
+
+    # Record the completed PDF export in the actual custody ledger.
+    append_block(
+        db,
+        case.case_id,
+        "SYSTEM",
+        "REPORT_EXPORTED",
+        f"filename={Path(pdf_path).name} sha256={pdf_sha256}",
+    )
+
+    return pdf_path, pdf_sha256

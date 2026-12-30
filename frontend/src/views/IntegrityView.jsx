@@ -4,6 +4,7 @@ import Panel from "../components/Panel.jsx";
 import FileDropZone from "../components/FileDropZone.jsx";
 import HashDisplay from "../components/HashDisplay.jsx";
 import Badge from "../components/Badge.jsx";
+import ErrorAlert from "../components/ErrorAlert.jsx";
 import { api } from "../services/api.js";
 import { sha256Hex } from "../utils/crypto.js";
 import { formatDateTime } from "../utils/format.js";
@@ -26,10 +27,24 @@ export default function IntegrityView({ caseId }) {
   const [evidence, setEvidence] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    api.getEvidence(caseId).then((list) => { setEvidence(list); setSelectedId(list[0]?.evidence_id ?? null); });
+    api.getEvidence(caseId)
+      .then((list) => { setEvidence(list); setSelectedId(list[0]?.evidence_id ?? null); })
+      .catch((err) => setError(err.message));
   }, [caseId]);
+
+  /** Run verify or tamper on the server, showing either its result or its error. */
+  async function runOnServer(action) {
+    setResult(null);
+    setError("");
+    try {
+      setResult(await action(selectedId));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   async function load(file) {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -111,9 +126,10 @@ export default function IntegrityView({ caseId }) {
             ) : null;
           })()}
           <div className="row">
-            <button className="btn btn-primary" onClick={async () => setResult(await api.verifyIntegrity(selectedId))}>Recalculate from disk</button>
-            <button className="btn btn-danger" onClick={async () => setResult(await api.simulateTamper(selectedId))}>Simulate tamper on server copy</button>
+            <button className="btn btn-primary" disabled={selectedId == null} onClick={() => runOnServer(api.verifyIntegrity)}>Recalculate from disk</button>
+            <button className="btn btn-danger" disabled={selectedId == null} onClick={() => runOnServer(api.simulateTamper)}>Simulate tamper on server copy</button>
           </div>
+          <ErrorAlert message={error} />
           {result && (
             <div className={`alert ${result.tamper_detected ? "alert-danger" : "alert-ok"}`}>
               {result.tamper_detected ? <ShieldAlert size={18} /> : <ShieldCheck size={18} />}

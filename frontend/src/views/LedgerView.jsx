@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Blocks, CheckCircle2, AlertTriangle, Bug, Link2 } from "lucide-react";
 import Panel from "../components/Panel.jsx";
 import Badge from "../components/Badge.jsx";
+import ErrorAlert from "../components/ErrorAlert.jsx";
 import { api } from "../services/api.js";
 import { mockLedgerEvents } from "../services/mockData.js";
 import { sealChain, verifyChain, GENESIS_HASH } from "../utils/custody.js";
@@ -16,14 +17,24 @@ import { formatDateTime } from "../utils/format.js";
 export default function LedgerView({ caseId }) {
   const [blocks, setBlocks] = useState([]);
   const [verdict, setVerdict] = useState(null);
+  const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
 
-  useEffect(() => {
-    (async () => {
+  /** Demo blocks are used only when the backend is down (getLedger returns null). */
+  async function load() {
+    try {
       const fromBackend = await api.getLedger(caseId);
-      setBlocks(fromBackend?.length ? fromBackend : await sealChain(mockLedgerEvents));
+      setBlocks(fromBackend ?? await sealChain(mockLedgerEvents));
       setVerdict(null);
-    })();
-  }, [caseId]);
+      setError("");
+      setLoaded(true);
+    } catch (err) {
+      setBlocks([]);
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => { load(); }, [caseId]);
 
   async function verify() {
     setVerdict(await verifyChain(blocks));
@@ -37,12 +48,6 @@ export default function LedgerView({ caseId }) {
     setVerdict(await verifyChain(copy));
   }
 
-  async function reset() {
-    const fromBackend = await api.getLedger(caseId);
-    setBlocks(fromBackend?.length ? fromBackend : await sealChain(mockLedgerEvents));
-    setVerdict(null);
-  }
-
   return (
     <>
       <Panel
@@ -50,15 +55,17 @@ export default function LedgerView({ caseId }) {
         icon={Blocks}
         actions={
           <>
-            <button className="btn btn-primary btn-sm" onClick={verify}><Link2 size={14} /> Verify chain</button>
-            <button className="btn btn-danger btn-sm" onClick={tamperBlock}><Bug size={14} /> Tamper block #2</button>
-            <button className="btn btn-sm" onClick={reset}>Reset</button>
+            <button className="btn btn-primary btn-sm" disabled={!blocks.length} onClick={verify}><Link2 size={14} /> Verify chain</button>
+            <button className="btn btn-danger btn-sm" disabled={blocks.length < 3} onClick={tamperBlock}><Bug size={14} /> Tamper block #2</button>
+            <button className="btn btn-sm" onClick={load}>Reset</button>
           </>
         }
       >
         <div className="small muted" style={{ marginBottom: 12 }}>
           CurrentHash = SHA256(PreviousHash + Timestamp + Actor + Action + Payload). Genesis previous hash is 64 zeroes.
         </div>
+        <ErrorAlert message={error} />
+        {loaded && !error && !blocks.length && <div className="muted small">No blocks recorded for this case yet.</div>}
         {verdict && (
           verdict.valid ? (
             <div className="alert alert-ok"><CheckCircle2 size={18} /><span><strong>CHAIN VALID</strong> — all {blocks.length} blocks re-hashed from Genesis to tip without discrepancy.</span></div>

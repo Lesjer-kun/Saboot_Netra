@@ -143,3 +143,70 @@ def test_report_service_rejects_missing_case_number(tmp_path):
             [],
             storage_root=tmp_path / "reports",
         )
+
+
+def test_pdf_report_embeds_recovered_jpeg_thumbnail(tmp_path):
+    import hashlib
+    from PIL import Image
+
+    image_path = tmp_path / "recovered_test.jpg"
+
+    Image.new(
+        "RGB",
+        (320, 180),
+        (40, 120, 180),
+    ).save(image_path, format="JPEG")
+
+    output = tmp_path / "thumbnail_report.pdf"
+
+    case_data = {
+        "case_number": "SN-THUMB-001",
+        "investigator": "Test Investigator",
+        "organization": "Saboot Netra",
+        "report_date": "2026-12-30",
+        "examiner_name": "Test Examiner",
+    }
+
+    pdf_path, digest = build_case_report(
+        case_data=case_data,
+        evidence_items=[],
+        custody_blocks=[],
+        output_path=output,
+        recovered_jpeg_path=image_path,
+    )
+
+    pdf_bytes = output.read_bytes()
+
+    assert pdf_bytes.startswith(b"%PDF")
+    assert b"/Subtype /Image" in pdf_bytes
+    assert len(digest) == 64
+    assert digest == hashlib.sha256(pdf_bytes).hexdigest()
+
+
+def test_pdf_report_continues_when_recovered_jpeg_is_missing(tmp_path):
+    import hashlib
+
+    output = tmp_path / "missing_thumbnail_report.pdf"
+
+    case_data = {
+        "case_number": "SN-THUMB-002",
+        "investigator": "Test Investigator",
+        "organization": "Saboot Netra",
+        "report_date": "2026-12-30",
+        "examiner_name": "Test Examiner",
+    }
+
+    pdf_path, digest = build_case_report(
+        case_data=case_data,
+        evidence_items=[],
+        custody_blocks=[],
+        output_path=output,
+        recovered_jpeg_path=tmp_path / "does_not_exist.jpg",
+    )
+
+    pdf_bytes = output.read_bytes()
+
+    assert pdf_bytes.startswith(b"%PDF")
+    assert b"/Subtype /Image" not in pdf_bytes
+    assert len(digest) == 64
+    assert digest == hashlib.sha256(pdf_bytes).hexdigest()

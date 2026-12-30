@@ -1,4 +1,4 @@
-# Python
+﻿# Python
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -17,9 +17,8 @@ ENV/
 .env.*
 !.env.example
 
-# Generated forensic files
-/storage/
-/backend/storage/
+# Generated forensic files and runtime data
+storage/
 
 # SQLite databases and runtime files
 *.db

@@ -3,6 +3,7 @@ import { Activity, Briefcase, GitBranch } from "lucide-react";
 import Panel from "../components/Panel.jsx";
 import StatCard from "../components/StatCard.jsx";
 import Badge, { toneFor } from "../components/Badge.jsx";
+import ErrorAlert from "../components/ErrorAlert.jsx";
 import { api } from "../services/api.js";
 import { formatDateTime } from "../utils/format.js";
 
@@ -21,13 +22,16 @@ export default function DashboardView({ onNavigate }) {
   const [metrics, setMetrics] = useState(null);
   const [cases, setCases] = useState([]);
 
+  const [error, setError] = useState("");
+
   useEffect(() => {
-    api.getMetrics().then(setMetrics);
-    api.getCases().then(setCases);
+    api.getMetrics().then(setMetrics).catch((err) => setError(err.message));
+    api.getCases().then(setCases).catch((err) => setError(err.message));
   }, []);
 
   return (
     <>
+      <ErrorAlert message={error} />
       <div className="grid grid-4">
         <StatCard label="Sector recovery rate" value={metrics ? `${metrics.recoveryRate}%` : "…"} hint="NIST CFReDS vectors" color="emerald" />
         <StatCard label="Timestamp precision" value={metrics ? `±${metrics.timestampPrecision}s` : "…"} hint="vs. master NTP anchor" color="cyan" />

@@ -1,0 +1,43 @@
+﻿# Git
+.git/
+.gitignore
+
+# Python environments and caches
+.venv/
+venv/
+ENV/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node dependencies and builds
+**/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Forensic evidence and generated storage
+storage/
+**/storage/
+
+# Environment variables and secrets
+.env
+.env.*
+
+# Logs and coverage
+*.log
+.coverage
+htmlcov/
+
+# OS files
+.DS_Store
+Thumbs.db

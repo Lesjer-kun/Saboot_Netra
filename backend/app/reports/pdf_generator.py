@@ -4,6 +4,10 @@ import re
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from io import BytesIO
+
+from PIL import Image as PILImage
+
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
 from reportlab.lib.pagesizes import A4
@@ -16,6 +20,7 @@ from reportlab.platypus import (
     Table,
     TableStyle,
     KeepTogether,
+    Image as PDFImage,
 )
 
 
@@ -96,12 +101,64 @@ def _make_styles():
         ),
     }
 
+def _make_recovered_thumbnail(image_path):
+    """
+    Create a small PDF thumbnail from a recovered JPEG.
+
+    Missing or invalid images must never prevent report generation.
+    """
+    if image_path is None:
+        return None
+
+    try:
+        with PILImage.open(image_path) as source:
+            source.load()
+
+            thumbnail = source.convert("RGB")
+            thumbnail.thumbnail(
+                (640, 360),
+                PILImage.Resampling.LANCZOS,
+            )
+
+            width_px, height_px = thumbnail.size
+
+            buffer = BytesIO()
+            thumbnail.save(
+                buffer,
+                format="JPEG",
+                quality=85,
+            )
+            buffer.seek(0)
+
+    except (OSError, ValueError):
+        return None
+
+    max_width = 65 * mm
+    max_height = 45 * mm
+
+    scale = min(
+        max_width / width_px,
+        max_height / height_px,
+    )
+
+    pdf_image = PDFImage(
+        buffer,
+        width=width_px * scale,
+        height=height_px * scale,
+    )
+
+    # Keep the in-memory image available until ReportLab builds the PDF.
+    pdf_image._saboot_buffer = buffer
+
+    return pdf_image
+
 
 def build_case_report(
     case_data,
     evidence_items,
     custody_blocks,
     output_path,
+    recovered_jpeg_path=None,
 ):
     """
     Generate a case PDF using supplied data.
@@ -139,6 +196,7 @@ def build_case_report(
     story.append(Paragraph("Evidence Register", styles["heading"]))
 
     evidence_rows = []
+
     for item in evidence_items:
         evidence_rows.append([
             item.get("filename"),
@@ -147,14 +205,44 @@ def build_case_report(
             item.get("hash_sha256"),
             item.get("hash_md5"),
             "Yes" if item.get("is_read_only") else "No",
+            item.get("integrity_status", "UNAVAILABLE"),
+            item.get("first_mutated_offset") or "N/A",
         ])
 
     story.append(_make_table(
-        ["Filename", "Size (bytes)", "Vendor",
-         "SHA-256", "MD5", "Read-only"],
+        [
+            "Filename",
+            "Size (bytes)",
+            "Vendor",
+            "SHA-256",
+            "MD5",
+            "Read-only",
+            "Integrity",
+            "First Difference",
+        ],
         evidence_rows,
-        [37 * mm, 19 * mm, 20 * mm, 43 * mm, 29 * mm, 19 * mm],
+        [
+            29 * mm,
+            14 * mm,
+            17 * mm,
+            35 * mm,
+            24 * mm,
+            14 * mm,
+            27 * mm,
+            20 * mm,
+        ],
     ))
+
+    # Include a recovered JPEG thumbnail only when a valid image exists.
+    thumbnail = _make_recovered_thumbnail(recovered_jpeg_path)
+
+    if thumbnail is not None:
+        story.append(Paragraph(
+            "Recovered JPEG Thumbnail",
+            styles["heading"],
+        ))
+        story.append(thumbnail)
+        story.append(Spacer(1, 5 * mm))
 
     story.append(Paragraph("Chain of Custody", styles["heading"]))
 

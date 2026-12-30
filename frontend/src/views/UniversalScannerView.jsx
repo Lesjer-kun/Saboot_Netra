@@ -4,6 +4,7 @@ import Panel from "../components/Panel.jsx";
 import FileDropZone from "../components/FileDropZone.jsx";
 import HashDisplay from "../components/HashDisplay.jsx";
 import Badge, { toneFor } from "../components/Badge.jsx";
+import ErrorAlert from "../components/ErrorAlert.jsx";
 import { api } from "../services/api.js";
 import { sha256File } from "../utils/crypto.js";
 import { formatBytes } from "../utils/format.js";
@@ -47,18 +48,23 @@ export default function UniversalScannerView() {
   const [ela, setEla] = useState(null);
   const [busy, setBusy] = useState(false);
   const elaRef = useRef(null);
+  const [error, setError] = useState("");
 
   async function diagnose(f) {
-    setBusy(true); setReport(null); setEla(null);
+    setBusy(true); setReport(null); setEla(null); setError("");
     setFile(f);
     if (preview) URL.revokeObjectURL(preview);
     setPreview(f.type.startsWith("image/") || f.type.startsWith("video/") ? URL.createObjectURL(f) : null);
     setHash(await sha256File(f));
-    const [result] = await Promise.all([
-      api.universalDiagnose(f),
-      f.type.startsWith("image/") && elaRef.current ? runEla(f, elaRef.current).then(setEla).catch(() => null) : Promise.resolve(),
-    ]);
-    setReport(result);
+    try {
+      const [result] = await Promise.all([
+        api.universalDiagnose(f),
+        f.type.startsWith("image/") && elaRef.current ? runEla(f, elaRef.current).then(setEla).catch(() => null) : Promise.resolve(),
+      ]);
+      setReport(result);
+    } catch (err) {
+      setError(`No verdict: ${err.message}`);
+    }
     setBusy(false);
   }
 
@@ -75,6 +81,8 @@ export default function UniversalScannerView() {
           </div>
         )}
       </Panel>
+
+      <ErrorAlert message={error} />
 
       {report && (
         <>

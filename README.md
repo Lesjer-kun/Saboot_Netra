@@ -90,6 +90,7 @@ A unified, single-step forensic diagnostic engine where investigators can drag-a
 
 ### 3. Cryptographic Integrity & Tamper Proofing (Module 6)
 - Instant dual-hash calculation (SHA-256 and MD5) enforcing ISO/IEC 27037 standards.
+- **Write-block scope**: The original is locked by setting the file read-only. True write-blocking is a hardware or operating system matter, so use a hardware write-blocker when acquiring from real DVR disks.
 - **Live Tamper Simulation**: Allows examiners to simulate byte alteration and watch the platform instantly detect integrity compromise down to the exact bit level.
 
 ### 4. Master Incident Timeline & Clock Normalization (Module 7)

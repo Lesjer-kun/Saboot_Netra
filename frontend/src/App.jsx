@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import Sidebar from "./components/Sidebar.jsx";
 import Header from "./components/Header.jsx";
+import ErrorAlert from "./components/ErrorAlert.jsx";
 import { api } from "./services/api.js";
 
 import DashboardView from "./views/DashboardView.jsx";
@@ -40,6 +41,7 @@ export default function App() {
   const [backendOnline, setBackendOnline] = useState(null);
   const [cases, setCases] = useState([]);
   const [activeCaseId, setActiveCaseId] = useState(null);
+  const [error, setError] = useState("");
 
   // Runs once on mount: check backend health and load the case list.
   useEffect(() => {
@@ -47,7 +49,7 @@ export default function App() {
     api.getCases().then((list) => {
       setCases(list);
       if (list.length) setActiveCaseId(list[0].case_id);
-    });
+    }).catch((err) => setError(err.message));
   }, []);
 
   const current = NAV_ITEMS.find((n) => n.id === activeView) ?? NAV_ITEMS[0];
@@ -66,8 +68,9 @@ export default function App() {
           backendOnline={backendOnline}
         />
         <main className="app-content">
+          <ErrorAlert message={error} />
           {activeCaseId == null ? (
-            <div className="muted">Loading case list…</div>
+            !error && <div className="muted">Loading case list…</div>
           ) : (
             <View key={`${activeView}-${activeCaseId}`} caseId={activeCaseId} activeCase={activeCase} backendOnline={backendOnline} onNavigate={setActiveView} />
           )}
