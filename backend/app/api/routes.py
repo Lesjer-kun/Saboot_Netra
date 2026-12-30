@@ -28,6 +28,7 @@ from backend.app.schemas.forensic_schemas import (
     EvidenceOut,
     OffsetUpdate,
 )
+from backend.app.services.demo_data import TIMELINE_EVENTS
 
 router = APIRouter()
 
@@ -127,6 +128,38 @@ def get_case(case: Case = Depends(require_case)):
 @router.get("/adapters")
 def list_adapters():
     return ADAPTERS
+
+
+@router.get("/cases/{case_id}/timeline")
+def get_case_timeline(case: Case = Depends(require_case)):
+    """Return cameras and their fixed timeline events."""
+
+    cameras = sorted(case.cameras, key=lambda camera: camera.camera_id)
+    camera_ids = {camera.camera_id for camera in cameras}
+
+    camera_data = [
+        {
+            "camera_id": camera.camera_id,
+            "case_id": camera.case_id,
+            "channel_number": camera.channel_number,
+            "name": camera.name,
+            "clock_offset_seconds": camera.clock_offset_seconds,
+            "resolution": camera.resolution,
+            "fps": camera.fps,
+        }
+        for camera in cameras
+    ]
+
+    events = [
+        event.copy()
+        for event in TIMELINE_EVENTS
+        if event["camera_id"] in camera_ids
+    ]
+
+    return {
+        "cameras": camera_data,
+        "events": events,
+    }
 
 
 @router.patch("/cameras/{camera_id}/offset", response_model=CameraOut)
