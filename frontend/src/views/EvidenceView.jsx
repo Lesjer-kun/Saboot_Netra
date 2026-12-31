@@ -63,7 +63,7 @@ export default function EvidenceView({ caseId }) {
     <>
       <div className="grid grid-2">
         <Panel title="Ingest evidence file" icon={Upload}>
-          <FileDropZone onFile={choose} label="Drop video, image or disk dump" hint="SHA-256 is computed locally before upload so you can compare it with the backend baseline." />
+          <FileDropZone onFile={choose} label="Drop video, image, disk dump or document" hint="SHA-256 is computed locally before upload so you can compare it with the backend baseline." />
           {busy && !pending && <div className="muted small" style={{ marginTop: 10 }}>Hashing…</div>}
           <ErrorAlert message={error} />
           {pending && (
@@ -79,6 +79,12 @@ export default function EvidenceView({ caseId }) {
                   <option value="video">Video clip</option>
                   <option value="image">Still image / snapshot</option>
                   <option value="disk_image">Raw disk image</option>
+                  <option value="pdf">PDF document</option>
+                  <option value="word">Word document</option>
+                  <option value="spreadsheet">Spreadsheet (Excel, CSV)</option>
+                  <option value="presentation">Presentation (PowerPoint)</option>
+                  <option value="text_log">Text / log file</option>
+                  <option value="other">Other file</option>
                 </select>
               </label>
               <button className="btn btn-primary" disabled={busy} onClick={ingest}><Lock size={16} /> Ingest with write-block & dual hash</button>
