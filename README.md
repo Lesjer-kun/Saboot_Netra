@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Saboot Netra (सबूत नेत्र) — Unified CCTV/DVR Forensic Analysis & Evidence Intelligence Platform
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Render%20Deployment-00e5ff?style=for-the-badge&logo=render&logoColor=white)](https://saboot-netra.onrender.com)
@@ -29,7 +28,7 @@ During criminal investigations, CCTV surveillance hard disks and video footage p
 | :--- | :--- | :--- |
 | **Proprietary Filesystems** | When police seize hard drives from Hikvision or Dahua DVRs, Windows/Mac computers show *"Drive D: is not accessible. Volume must be formatted before use."* Clicking "Format" permanently destroys evidence. | **Zero-Mount Physical Sector Parsing**: Bypasses the OS file system entirely. Reads raw LBA physical sectors, interprets proprietary cluster structures (**HIK-FS**, **DHFS**, **CPFS**, **SafeFS**), and extracts native video streams. |
 | **Deleted & Wiped Footage** | Suspects or corrupted operators delete critical breach footage or format the drive. Vendor players (VSPlayer, SmartPlayer) read only the index table and display *"No Records Found"*. | **Deep Unallocated Sector Carving (Module 5)**: Scans raw unallocated disk space for H.264/H.265 NALU start codes (`00 00 00 01`), DHAV containers, and keyframe snapshots, reconstructing deleted video segments. |
-| **Unsynchronized Multi-Camera Clocks** | CCTV cameras across an incident scene frequently have unsynced internal clocks (e.g. Cam 1 is 5 minutes slow, Cam 2 is 1 hour fast), creating timeline confusion. | **Master Timeline Drift Normalization (Module 7)**: Automatically aligns all camera streams to a single synchronized incident timeline with sub-second accuracy (±0.25s) without altering original timestamps. |
+| **Unsynchronized Multi-Camera Clocks** | CCTV cameras across an incident scene frequently have unsynced internal clocks (e.g. Cam 1 is 5 minutes slow, Cam 2 is 1 hour fast), creating timeline confusion. | **Master Timeline Drift Normalization (Module 7)**: Automatically aligns all camera streams to a single synchronized incident timeline without altering original timestamps. |
 | **Tampering & Court Inadmissibility** | Video evidence is often challenged or rejected in court due to accusations of frame tampering, editing, or broken chain of custody. | **Dual Cryptographic Hashes & Blockchain Ledger (Module 6 & 10)**: Computes dual SHA-256 and MD5 hashes upon initial ingestion. Records every analyst action into an immutable cryptographic chain (`CurrentHash = SHA256(PrevHash + Payload)`). |
 | **Complex Multi-Camera Tracking** | Investigators waste dozens of hours manually correlating events across 8 to 32 independent camera channels. | **AI Spatial-Temporal Cross-Camera Correlation (Module 8)**: Automatically correlates subject movements and vehicle trajectories across all cameras into a unified spatial incident map. |
 
@@ -110,18 +109,6 @@ A unified, single-step forensic diagnostic engine where investigators can drag-a
 ### 7. Section 65B Judicial Reporting (Module 11)
 - Generates official, court-admissible forensic PDF examination certificates compliant with **Section 65B of the Indian Evidence Act** and **ISO/IEC 27037**.
 - Includes complete device provenance, hash seals, clock normalization matrices, carved segment offsets, and investigator credentials.
-
----
-
-## 📊 Empirical Accuracy & Benchmark Performance
-
-Saboot Netra adheres to strict empirical validation standards across all analytical modules:
-
-- **Video Sector Recovery Rate**: **94.8%** across residual unallocated clusters (NIST CFReDS benchmark test vectors).
-- **Timestamp Normalization Precision**: **±0.25 seconds** average error delta against master time anchors.
-- **Computer Vision Precision (mAP@50)**: **92.4%** across multi-vendor CCTV benchmarks.
-- **Computer Vision Recall Rate**: **89.6%** (F1-Score: **91.0%**).
-- **Cryptographic Baseline Match**: **100.0%** immutability verification rate under ISO/IEC 27037.
 
 ---
 
@@ -227,6 +214,3 @@ pytest
 
 Developed with ❤️ for the **Smart India Hackathon (SIH)**.  
 Built for truth, forensic accuracy, and judicial justice.
-=======
-# Saboot_Netra
->>>>>>> 8dd6a7cecc2988b12b0b28c98d220fae83b8834b
