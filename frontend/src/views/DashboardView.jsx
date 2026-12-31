@@ -17,7 +17,7 @@ const PIPELINE = [
   "Section 65B judicial PDF certification",
 ];
 
-/** Investigation command dashboard: accuracy HUD, pipeline and case list. */
+/** Investigation command dashboard: record counts, pipeline and case list. */
 export default function DashboardView({ onNavigate }) {
   const [metrics, setMetrics] = useState(null);
   const [cases, setCases] = useState([]);
@@ -33,10 +33,10 @@ export default function DashboardView({ onNavigate }) {
     <>
       <ErrorAlert message={error} />
       <div className="grid grid-4">
-        <StatCard label="Sector recovery rate" value={metrics ? `${metrics.recoveryRate}%` : "…"} hint="NIST CFReDS vectors" color="emerald" />
-        <StatCard label="Timestamp precision" value={metrics ? `±${metrics.timestampPrecision}s` : "…"} hint="vs. master NTP anchor" color="cyan" />
-        <StatCard label="CV precision (mAP@50)" value={metrics ? `${metrics.cvPrecision}%` : "…"} hint={metrics ? `Recall ${metrics.cvRecall}% · F1 ${metrics.f1}%` : ""} color="purple" />
-        <StatCard label="Hash baseline match" value={metrics ? `${metrics.hashMatch}%` : "…"} hint="ISO/IEC 27037" color="amber" />
+        <StatCard label="Cases" value={metrics?.cases ?? "…"} hint="Investigations on record" color="emerald" />
+        <StatCard label="Evidence files" value={metrics?.evidenceFiles ?? "…"} hint="Ingested across all cases" color="cyan" />
+        <StatCard label="Cameras" value={metrics?.cameras ?? "…"} hint="Registered channels" color="purple" />
+        <StatCard label="Ledger entries" value={metrics?.ledgerEntries ?? "…"} hint="Chain-of-custody records" color="amber" />
       </div>
 
       <div className="grid grid-2">

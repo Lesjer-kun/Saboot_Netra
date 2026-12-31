@@ -4,15 +4,6 @@
  * (cases, devices, cameras, evidence, chain_of_custody, detections, recovery_records).
  */
 
-export const mockMetrics = {
-  recoveryRate: 94.8,
-  timestampPrecision: 0.25,
-  cvPrecision: 92.4,
-  cvRecall: 89.6,
-  f1: 91.0,
-  hashMatch: 100.0,
-};
-
 export const mockCases = [
   { case_id: 1, name: "Warehouse Burglary — Sector 12", case_number: "FIR/2026/0412", investigator_name: "Insp. R. Verma", organization: "State FSL Bhopal", priority: "HIGH", status: "ACTIVE", created_at: "2026-09-14T09:12:00Z" },
   { case_id: 2, name: "Hit-and-Run — NH-46 Toll", case_number: "FIR/2026/0587", investigator_name: "SI A. Khan", organization: "Cyber Cell Indore", priority: "MEDIUM", status: "ACTIVE", created_at: "2026-09-20T15:40:00Z" },
@@ -84,6 +75,14 @@ export const mockAdapters = [
 ];
 
 /** Universal Diagnostic Studio fallback result, shaped like POST /forensic/universal-diagnose */
+// Counted from the demo records above, so the dashboard matches what the other screens show.
+export const mockMetrics = {
+  cases: mockCases.length,
+  evidenceFiles: mockEvidence.length,
+  cameras: mockCameras.length,
+  ledgerEntries: mockLedgerEvents.length,
+};
+
 export function mockDiagnosis(file) {
   const isImage = file.type.startsWith("image/");
   const looksEdited = /edit|photoshop|export|copy/i.test(file.name);

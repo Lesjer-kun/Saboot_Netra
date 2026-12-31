@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi import Path as UrlPath
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
@@ -19,7 +19,7 @@ from backend.app.hashing.integrity import (
     simulate_tamper,
     verify_file_integrity,
 )
-from backend.app.models.forensic_models import Camera, Case, Evidence
+from backend.app.models.forensic_models import Camera, Case, CustodyBlock, Evidence
 from backend.app.parsers.device_identifier import ADAPTERS, HEADER_SIZE, identify_vendor
 from backend.app.schemas.forensic_schemas import (
     CameraOut,
@@ -87,15 +87,15 @@ def health():
 
 
 @router.get("/metrics")
-def metrics():
-    # Fixed figures quoted in the README for the dashboard. Nothing here is measured.
+def metrics(db: Session = Depends(get_db)):
+    def count(model):
+        return db.scalar(select(func.count()).select_from(model))
+
     return {
-        "recoveryRate": 94.8,
-        "timestampPrecision": 0.25,
-        "cvPrecision": 92.4,
-        "cvRecall": 89.6,
-        "f1": 91.0,
-        "hashMatch": 100.0,
+        "cases": count(Case),
+        "evidenceFiles": count(Evidence),
+        "cameras": count(Camera),
+        "ledgerEntries": count(CustodyBlock),
     }
 
 
