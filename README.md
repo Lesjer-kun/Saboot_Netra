@@ -1,7 +1,7 @@
 <<<<<<< HEAD
 # Saboot Netra (सबूत नेत्र) — Unified CCTV/DVR Forensic Analysis & Evidence Intelligence Platform
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel%20Deployment-00e5ff?style=for-the-badge&logo=vercel&logoColor=white)](https://sih-2026-blush-seven.vercel.app/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Render%20Deployment-00e5ff?style=for-the-badge&logo=render&logoColor=white)](https://saboot-netra.onrender.com)
 [![Forensic Standard](https://img.shields.io/badge/Standard-ISO%2FIEC%2027037-emerald?style=flat-square)](https://www.iso.org/standard/44381.html)
 [![Legal Admissibility](https://img.shields.io/badge/Admissibility-Section%2065B%20IEA-blue?style=flat-square)]()
 [![Backend](https://img.shields.io/badge/Backend-FastAPI%20%7C%20Python%203.11+-cyan?style=flat-square)](https://fastapi.tiangolo.com/)
@@ -9,7 +9,7 @@
 [![Integrity](https://img.shields.io/badge/Integrity-Dual%20SHA--256%20%2B%20MD5-purple?style=flat-square)]()
 [![Ledger](https://img.shields.io/badge/Ledger-Immutable%20Blockchain%20Audit-orange?style=flat-square)]()
 
-> 🌐 **Live Interactive Deployment**: **[https://sih-2026-blush-seven.vercel.app/](https://sih-2026-blush-seven.vercel.app/)**
+> 🌐 **Live Interactive Deployment**: **[https://saboot-netra.onrender.com](https://saboot-netra.onrender.com)**
 
 ---
 
@@ -129,7 +129,7 @@ Saboot Netra adheres to strict empirical validation standards across all analyti
 
 ### Option 1: Live Web Demo (Zero Installation)
 Access the cloud deployment with pre-loaded CCTV evidence scenarios:  
-👉 **[https://sih-2026-blush-seven.vercel.app/](https://sih-2026-blush-seven.vercel.app/)**
+👉 **[https://saboot-netra.onrender.com](https://saboot-netra.onrender.com)**
 
 ---
 
